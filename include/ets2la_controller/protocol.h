@@ -12,6 +12,7 @@ constexpr uint32_t kMagic = 0x434C5445;      // "ETLC"
 
 // Bump whenever ControlBlock/InputBlock layout or semantics change in any way.
 constexpr uint32_t kProtocolVersion = 2;
+constexpr const char* kVersion = "1.1.1";
 
 constexpr uint32_t kMaxInputs = 400;         // capacity of the value tables
 constexpr uint32_t kMaxClients = 32;         // heartbeat table size
@@ -48,7 +49,7 @@ struct ControlBlock {
     uint64_t qpc_frequency;                     //  16
     uint32_t dll_pid;                           //  24
     uint32_t pad0;                              //  28
-    uint8_t pad1[32];                           //  32
+    char dll_version[32];                       //  32
     // cache line 1: written by clients, read by the DLL
     std::atomic<uint32_t> delivery_mode;        //  64  DeliveryMode
     std::atomic<uint32_t> stats_epoch;          //  68  increment to reset the latency statistics
@@ -88,6 +89,7 @@ static_assert(offsetof(ControlBlock, version) == 4, "ControlBlock layout");
 static_assert(offsetof(ControlBlock, input_count) == 8, "ControlBlock layout");
 static_assert(offsetof(ControlBlock, max_clients) == 12, "ControlBlock layout");
 static_assert(offsetof(ControlBlock, qpc_frequency) == 16, "ControlBlock layout");
+static_assert(offsetof(ControlBlock, dll_version) == 32, "ControlBlock layout");
 static_assert(offsetof(ControlBlock, dll_pid) == 24, "ControlBlock layout");
 static_assert(offsetof(ControlBlock, delivery_mode) == 64, "ControlBlock layout");
 static_assert(offsetof(ControlBlock, stats_epoch) == 68, "ControlBlock layout");

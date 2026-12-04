@@ -5,6 +5,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <string>
 
@@ -38,6 +39,13 @@ struct Latency {
     double ms = 0.0;          // applied: delay commit() -> game. Otherwise: time the commit() waits so far.
 };
 
+struct VersionInfo {
+    std::string dll_version = "unknown";
+    uint32_t dll_protocol = 0;
+    std::string client_version = kVersion;
+    uint32_t client_protocol = kProtocolVersion;
+};
+
 // Lock-free writer for the `ets2la_controller.dll` shared memory.
 //
 // Set axes and buttons with the setters, then call commit() once per control loop iteration.
@@ -59,6 +67,11 @@ public:
     }
     const std::string& last_error() const {
         return lastError_;
+    }
+
+    // Version and protocol of the DLL this client last found, and of this client.
+    VersionInfo version_info() const {
+        return versionInfo_;
     }
 
     // Sets an analog axis. Clamped to [-1, 1] by the plugin, NaN counts as 0.
@@ -205,7 +218,22 @@ public:
             disconnect();
             return fail("controller DLL not ready");
         }
+        versionInfo_.dll_protocol = ctl->version;
+        if (ctl->dll_version[0] != '\0') {
+            versionInfo_.dll_version.assign(ctl->dll_version, strnlen(ctl->dll_version, sizeof(ctl->dll_version)));
+        }
         if (ctl->version != kProtocolVersion) {
+            static std::atomic<bool> reported{false};
+            if (!reported.exchange(true)) {
+                std::fprintf(
+                    stderr,
+                    "[ets2la_controller] protocol mismatch: DLL v%s uses protocol %u, this client v%s uses protocol %u\n",
+                    versionInfo_.dll_version.c_str(),
+                    unsigned(versionInfo_.dll_protocol),
+                    versionInfo_.client_version.c_str(),
+                    unsigned(versionInfo_.client_protocol)
+                );
+            }
             disconnect();
             return fail("controller DLL protocol version mismatch");
         }
@@ -294,6 +322,7 @@ private:
     }
 
     std::string lastError_;
+    VersionInfo versionInfo_;
     HANDLE map_ = nullptr;
     uint8_t* base_ = nullptr;
     ControlBlock* ctl_ = nullptr;

@@ -115,6 +115,7 @@ public:
             std::memset(base_, 0, kTotalBytes);
         }
         ctl_->version = kProtocolVersion;
+        strncpy_s(ctl_->dll_version, kVersion, _TRUNCATE);
         ctl_->input_count = kInputCount;
         ctl_->max_clients = kMaxClients;
         ctl_->qpc_frequency = uint64_t(freq.QuadPart);

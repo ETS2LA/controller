@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import ctypes
+import logging
 import time
 from dataclasses import dataclass
-from typing import Optional, Union
+from typing import Optional, Union, NamedTuple
 
 from ._controls import AXIS_INDICES, INPUT_COUNT, NAME_TO_INDEX, Axis, Button, _Controls
+from . import __version__
 
 MAGIC = 0x434C5445
 MAPPING_NAME = "Local\\ETS2LA_Controller"
@@ -23,6 +25,7 @@ PROTOCOL_VERSION = 2
 
 CTL_MAGIC = 0
 CTL_VERSION = 4
+CTL_DLL_VERSION = 32
 CTL_INPUT_COUNT = 8
 CTL_QPC_FREQ = 16
 CTL_DLL_PID = 24
@@ -118,6 +121,17 @@ class ControllerStats:
     """Worst commit() -> game delay."""
 
 
+_logger = logging.getLogger("ets2la_controller")
+_mismatch_reported = False
+
+
+class VersionInfo(NamedTuple):
+    dll_version: str = "unknown"
+    dll_protocol: int = 0
+    client_version: str = __version__
+    client_protocol: int = PROTOCOL_VERSION
+
+
 class Controller(_Controls):
     """Lock-free writer for the ``ets2la_controller.dll`` shared memory.
 
@@ -140,10 +154,15 @@ class Controller(_Controls):
         self._last_reconnect = 0.0
         self._last_beat = 0.0
         self.last_error = ""
+        self._version_info = VersionInfo()
         self._scratch = (ctypes.c_uint32 * INPUT_COUNT)()
         self._connect()
         if not self._addr:
             self._attach_scratch()
+
+    def version_info(self) -> VersionInfo:
+        """Version and protocol of the DLL this client last found, and of this client."""
+        return self._version_info
 
     def connected(self) -> bool:
         return self._addr != 0
@@ -339,7 +358,14 @@ class Controller(_Controls):
             kernel32.UnmapViewOfFile(addr)
             kernel32.CloseHandle(h)
             return self._fail("controller DLL not ready")
-        if ctypes.c_uint32.from_address(addr + CTL_VERSION).value != PROTOCOL_VERSION:
+        version = ctypes.c_uint32.from_address(addr + CTL_VERSION).value
+        dll_version = ctypes.string_at(addr + CTL_DLL_VERSION, 32).split(b"\0")[0].decode("ascii", "replace")
+        self._version_info = VersionInfo(dll_version or "unknown", version)
+        if version != PROTOCOL_VERSION:
+            global _mismatch_reported
+            if not _mismatch_reported:
+                _mismatch_reported = True
+                _logger.warning("protocol mismatch: DLL v%s uses protocol %d, this client v%s uses protocol %d", *self._version_info)
             kernel32.UnmapViewOfFile(addr)
             kernel32.CloseHandle(h)
             return self._fail("controller DLL protocol version mismatch")
