@@ -1,5 +1,6 @@
+__version__ = "1.1.2"
+
 from ._controls import Axis, Button
 from .controller import Controller, ControllerStats, Latency
 
-__version__ = "1.1.1"
 __all__ = ["Axis", "Button", "Controller", "ControllerStats", "Latency", "__version__"]
